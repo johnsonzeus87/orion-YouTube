@@ -1,0 +1,73 @@
+# Daily ambient video. Renders the day's 10-hour mix from scratch with ffmpeg (scripts/ambient: no stock tracks, no
+# loops), then saves video.mp4, thumbnail.jpg, details.txt and recipe.json to a release "ambient-YYYY-MM-DD"
+# (New York day) and keeps the newest 7. Run by hand (Actions -> Ambient video -> Run workflow) for any day or length.
+name: Ambient video
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # about 1 AM New York, ready by morning
+  workflow_dispatch:
+    inputs:
+      day:
+        description: Day (YYYY-MM-DD, empty = today in New York)
+        required: false
+      hours:
+        description: Hours long
+        required: false
+        default: "10"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: ambient
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: ffmpeg and fonts
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-dejavu-core >/dev/null
+      - name: Which day
+        id: day
+        env:
+          DAY: ${{ github.event.inputs.day }}
+          HOURS: ${{ github.event.inputs.hours }}
+        run: |
+          d=$(printf '%s' "$DAY" | tr -cd '0-9-')
+          [ -n "$d" ] || d=$(TZ=America/New_York date +%F)
+          h=$(printf '%s' "${HOURS:-10}" | tr -cd '0-9.')
+          echo "day=$d" >> "$GITHUB_OUTPUT"
+          echo "hours=${h:-10}" >> "$GITHUB_OUTPUT"
+      - name: Render
+        run: node scripts/ambient/render.mjs "${{ steps.day.outputs.day }}" "${{ steps.day.outputs.hours }}" /tmp/ambient
+      - name: Save to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAY: ${{ steps.day.outputs.day }}
+        run: |
+          dir=/tmp/ambient/$DAY
+          tag=ambient-$DAY
+          title=$(head -n 1 "$dir/details.txt")
+          gh release delete "$tag" -R "$GITHUB_REPOSITORY" --cleanup-tag -y 2>/dev/null || true
+          gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$title" --notes-file "$dir/details.txt" --latest=false \
+            "$dir/video.mp4" "$dir/thumbnail.jpg" "$dir/details.txt" "$dir/recipe.json"
+      - name: Keep the newest 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list -R "$GITHUB_REPOSITORY" -L 100 --json tagName -q '.[].tagName' | grep -E '^ambient-[0-9]{4}-[0-9]{2}-[0-9]{2}$' | sort -r | tail -n +8 | while read -r t; do
+            gh release delete "$t" -R "$GITHUB_REPOSITORY" --cleanup-tag -y
+          done
+      - name: Keep the schedule on
+        # GitHub turns off scheduled workflows in public repos after 60 days without activity; this turns it back on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/ambient.yml/enable" || true
