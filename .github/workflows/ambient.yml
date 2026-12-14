@@ -1,6 +1,8 @@
 # Daily ambient video. Renders the day's 10-hour mix from scratch with ffmpeg (scripts/ambient: no stock tracks, no
 # loops), then saves video.mp4, thumbnail.jpg, details.txt and recipe.json to a release "ambient-YYYY-MM-DD"
 # (New York day) and keeps the newest 7. Run by hand (Actions -> Ambient video -> Run workflow) for any day or length.
+# Then posts it to Orion's YouTube channel (scripts/ambient/upload.mjs) when Zeus has connected one on
+# salesfx.app/orion/youtube, and writes "YouTube: <link>" into the release. A day already posted is never posted twice.
 name: Ambient video
 
 on:
@@ -19,6 +21,7 @@ on:
 permissions:
   contents: write
   actions: write
+  id-token: write # GitHub's own sign-in token, which SalesFX checks before it hands over a YouTube pass
 
 concurrency:
   group: ambient
@@ -56,9 +59,32 @@ jobs:
           dir=/tmp/ambient/$DAY
           tag=ambient-$DAY
           title=$(head -n 1 "$dir/details.txt")
+          # A day already on YouTube keeps its link, so a re-run never posts it twice
+          gh release view "$tag" -R "$GITHUB_REPOSITORY" --json body -q .body 2>/dev/null | grep -E '^YouTube: https://' | head -n 1 > "$dir/posted.txt" || true
           gh release delete "$tag" -R "$GITHUB_REPOSITORY" --cleanup-tag -y 2>/dev/null || true
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$title" --notes-file "$dir/details.txt" --latest=false \
             "$dir/video.mp4" "$dir/thumbnail.jpg" "$dir/details.txt" "$dir/recipe.json"
+      - name: Post to YouTube
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true # the video is saved either way; Zeus can post it by hand
+        timeout-minutes: 60
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAY: ${{ steps.day.outputs.day }}
+        run: |
+          dir=/tmp/ambient/$DAY
+          tag=ambient-$DAY
+          if [ -s "$dir/posted.txt" ]; then
+            link=$(sed 's/^YouTube: //' "$dir/posted.txt")
+            echo "Already on YouTube: $link"
+          else
+            node scripts/ambient/upload.mjs "$dir" "$dir/link.txt"
+            link=$(cat "$dir/link.txt" 2>/dev/null || true)
+          fi
+          if [ -n "$link" ]; then
+            { cat "$dir/details.txt"; printf '\nYouTube: %s\n' "$link"; } > "$dir/notes.txt"
+            gh release edit "$tag" -R "$GITHUB_REPOSITORY" --notes-file "$dir/notes.txt"
+          fi
       - name: Keep the newest 7
         env:
           GH_TOKEN: ${{ github.token }}
