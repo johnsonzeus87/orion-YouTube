@@ -17,6 +17,10 @@ on:
         description: Hours long
         required: false
         default: "10"
+      post_only:
+        description: Only post that day's saved video to YouTube (no new render). "yes" = post only
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -50,8 +54,10 @@ jobs:
           echo "day=$d" >> "$GITHUB_OUTPUT"
           echo "hours=${h:-10}" >> "$GITHUB_OUTPUT"
       - name: Render
+        if: github.event.inputs.post_only != 'yes'
         run: node scripts/ambient/render.mjs "${{ steps.day.outputs.day }}" "${{ steps.day.outputs.hours }}" /tmp/ambient
       - name: Save to the release
+        if: github.event.inputs.post_only != 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
           DAY: ${{ steps.day.outputs.day }}
@@ -64,6 +70,16 @@ jobs:
           gh release delete "$tag" -R "$GITHUB_REPOSITORY" --cleanup-tag -y 2>/dev/null || true
           gh release create "$tag" -R "$GITHUB_REPOSITORY" --title "$title" --notes-file "$dir/details.txt" --latest=false \
             "$dir/video.mp4" "$dir/thumbnail.jpg" "$dir/details.txt" "$dir/recipe.json"
+      - name: Bring back the saved video (post only)
+        if: github.event.inputs.post_only == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DAY: ${{ steps.day.outputs.day }}
+        run: |
+          dir=/tmp/ambient/$DAY
+          mkdir -p "$dir"
+          gh release download "ambient-$DAY" -R "$GITHUB_REPOSITORY" -D "$dir" -p video.mp4 -p thumbnail.jpg -p details.txt --clobber
+          gh release view "ambient-$DAY" -R "$GITHUB_REPOSITORY" --json body -q .body | grep -E '^YouTube: https://' | head -n 1 > "$dir/posted.txt" || true
       - name: Post to YouTube
         if: github.ref == 'refs/heads/main'
         continue-on-error: true # the video is saved either way; Zeus can post it by hand
@@ -86,6 +102,7 @@ jobs:
             gh release edit "$tag" -R "$GITHUB_REPOSITORY" --notes-file "$dir/notes.txt"
           fi
       - name: Keep the newest 7
+        if: github.event.inputs.post_only != 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
