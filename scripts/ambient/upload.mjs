@@ -4,6 +4,10 @@
 // connected on salesfx.app/orion/youtube. No password or key lives in this repo or its settings.
 // Uploads <dayDir>/video.mp4 public (resumable, retried), sets thumbnail.jpg, and writes the watch link to <outFile>.
 // Not connected yet (409) = prints a note and exits 0 with no link, so the render still counts as a success.
+// Channel not phone-verified (YouTube's longUploadsStatus isn't "allowed") = same: nothing is uploaded, because YouTube
+// removes any video over 15 minutes from an unverified channel ("too long"; Dec 15 2026, the first post was lost that way).
+// After the upload it waits for YouTube's own verdict and only writes the link once the video is really live (or still
+// processing after 10 minutes); a rejected/failed video writes no link, so the day stays unposted and can go again.
 import { createReadStream, readFileSync, statSync, writeFileSync } from "node:fs";
 import { Readable } from "node:stream";
 import { join } from "node:path";
@@ -45,6 +49,36 @@ async function pass() {
   return j;
 }
 
+const api = (token, path) =>
+  fetch(`https://www.googleapis.com/youtube/v3/${path}`, { headers: { authorization: `Bearer ${token}` } }).then(async (r) => (r.ok ? r.json() : Promise.reject(new Error(`YouTube ${path.split("?")[0]}: ${r.status} ${await r.text()}`))));
+
+/** "allowed" when the channel may post videos over 15 minutes (phone verified) */
+export async function longUploads(token) {
+  const j = await api(token, "channels?part=status&mine=true");
+  return j.items?.[0]?.status?.longUploadsStatus ?? "unknown";
+}
+
+/** YouTube's verdict on a video: live | processing | bad (with why) */
+export function verdict(item) {
+  if (!item) return { state: "bad", why: "YouTube has no such video (deleted)" };
+  const st = item.status ?? {};
+  if (["rejected", "failed", "deleted"].includes(st.uploadStatus))
+    return { state: "bad", why: `${st.uploadStatus}${st.rejectionReason ? ` (${st.rejectionReason})` : st.failureReason ? ` (${st.failureReason})` : ""}` };
+  if (st.uploadStatus === "processed") return { state: "live" };
+  return { state: "processing" };
+}
+
+async function waitForVerdict(token, id, tries = 30) {
+  let v = { state: "processing" };
+  for (let i = 0; i < tries; i++) {
+    const item = (await api(token, `videos?part=status,processingDetails&id=${id}`).catch(() => ({ items: [{}] }))).items?.[0];
+    v = !item && i < 3 ? { state: "processing" } : verdict(item); // a brand-new video can take a moment to list
+    if (v.state !== "processing") return v;
+    await sleep(20000);
+  }
+  return v;
+}
+
 async function startUpload(token, meta, size) {
   const res = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
     method: "POST",
@@ -80,6 +114,11 @@ async function main() {
   if (!dir || !out) throw new Error("usage: upload.mjs <dayDir> <outFile>");
   const p = await pass();
   if (!p) { console.log("YouTube isn't connected yet (salesfx.app/orion/youtube), so nothing was posted."); return; }
+  const lu = await longUploads(p.access_token);
+  if (lu !== "allowed") {
+    console.log(`Not posted: ${p.channel || "the channel"} can't take videos over 15 minutes yet (longUploadsStatus ${lu}). Verify its phone at youtube.com/verify, then this day can be posted.`);
+    return;
+  }
   const file = join(dir, "video.mp4");
   const size = statSync(file).size;
   const { title, description, tags } = readDetails(readFileSync(join(dir, "details.txt"), "utf8"));
@@ -102,8 +141,11 @@ async function main() {
   }
   if (!video?.id) throw new Error("YouTube never finished the upload.");
   const link = `https://youtu.be/${video.id}`;
+  console.log(`Uploaded ${link}; waiting for YouTube to accept it`);
+  const v = await waitForVerdict(p.access_token, video.id);
+  if (v.state === "bad") throw new Error(`YouTube didn't keep ${link}: ${v.why}. Nothing marked as posted.`);
   writeFileSync(out, `${link}\n`);
-  console.log(`Posted ${link} to ${p.channel || "the channel"}`);
+  console.log(`Posted ${link} to ${p.channel || "the channel"}${v.state === "processing" ? " (YouTube is still processing it)" : " (live)"}`);
   const thumb = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=${video.id}`, {
     method: "POST", headers: { authorization: `Bearer ${p.access_token}`, "content-type": "image/jpeg" }, body: readFileSync(join(dir, "thumbnail.jpg")),
   });
