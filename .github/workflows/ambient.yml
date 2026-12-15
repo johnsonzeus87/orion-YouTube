@@ -59,6 +59,8 @@ jobs:
           echo "hours=${h:-10}" >> "$GITHUB_OUTPUT"
       - name: Render
         if: github.event.inputs.post_only != 'yes'
+        env:
+          SHOP_LINK: ${{ vars.SHOP_LINK }} # the merch shop's link, added to each video's description when set
         run: node scripts/ambient/render.mjs "${{ steps.day.outputs.day }}" "${{ steps.day.outputs.hours }}" /tmp/ambient
       - name: Save to the release
         if: github.event.inputs.post_only != 'yes'

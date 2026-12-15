@@ -1,4 +1,4 @@
-// 🎧 Daily ambient video recipe. Pure: a day → that day's video
+// 🎧 Daily ambient video recipe (noise beds and sound effects: thunder, fire crackle, wind gusts, a stream, train wheels). Pure: a day → that day's video
 // recipe. Every sound is generated from scratch by ffmpeg (noise sources shaped by filters, slow random drifts), so no
 // stock clip, no licensed track and no looped sample is in any video: each day's mix has its own seed, levels,
 // filter cutoffs and drift periods, and nothing repeats over the hours. scripts/ambient/render.mjs turns a recipe into
@@ -83,15 +83,70 @@ export const THEMES = {
       { src: `anoisesrc=color=brown:amplitude=${between(r, 0.2, 0.3)}:seed=${Math.floor(r() * 1e9)}`, fx: [`lowpass=f=${between(r, 200, 400, 0)}`, drift(r, 0.4, 27, 63)] },
     ],
   },
+  thunder: {
+    title: "Thunderstorm", words: "a rolling thunderstorm with steady rain", palette: [["04060c", "1b2438"], ["05070e", "232a44"], ["03050a", "1a2233"]],
+    layers: (r) => {
+      // two slow waves of different lengths only line up now and then, so the rumbles come at uneven gaps
+      const p1 = between(r, 47, 83, 0), p2 = between(r, 131, 197, 0);
+      return [
+        { src: `anoisesrc=color=white:amplitude=${between(r, 0.14, 0.22)}:seed=${Math.floor(r() * 1e9)}`, fx: [`highpass=f=${between(r, 800, 1500, 0)}`, `lowpass=f=${between(r, 6000, 9000, 0)}`, `tremolo=f=${between(r, 5, 9)}:d=${between(r, 0.15, 0.3)}`, drift(r, 0.5, 9, 27)] },
+        { src: `anoisesrc=color=pink:amplitude=${between(r, 0.16, 0.26)}:seed=${Math.floor(r() * 1e9)}`, fx: [`bandpass=f=${between(r, 400, 800, 0)}:width_type=o:w=2`, drift(r, 0.4, 13, 37)] },
+        { src: `anoisesrc=color=brown:amplitude=${between(r, 0.75, 0.95)}:seed=${Math.floor(r() * 1e9)}`, fx: [`lowpass=f=${between(r, 90, 150, 0)}`, `volume='0.04+0.96*pow(max(0,sin(2*PI*t/${p1})*sin(2*PI*t/${p2})),3)':eval=frame`] },
+        { src: `anoisesrc=color=brown:amplitude=${between(r, 0.3, 0.45)}:seed=${Math.floor(r() * 1e9)}`, fx: [`lowpass=f=${between(r, 220, 380, 0)}`, `volume='0.02+0.98*pow(max(0,sin(2*PI*t/${p1}+0.4)*sin(2*PI*t/${p2}+0.3)),5)':eval=frame`] },
+      ];
+    },
+  },
+  fire: {
+    title: "Crackling Fireplace", words: "a crackling fireplace", palette: [["120603", "4a1c08"], ["0e0502", "55240a"], ["140804", "3f1a0a"]],
+    layers: (r) => [
+      // crackle: short bursts let through at random, a few a second
+      { src: `anoisesrc=color=white:amplitude=${between(r, 0.5, 0.7)}:seed=${Math.floor(r() * 1e9)}`, fx: [`highpass=f=${between(r, 1800, 2600, 0)}`, `lowpass=f=${between(r, 7000, 10000, 0)}`, `volume='if(gt(random(0),${between(r, 0.9, 0.94, 3)}),0.2+0.8*random(1),0.01)':eval=frame`] },
+      { src: `anoisesrc=color=pink:amplitude=${between(r, 0.35, 0.5)}:seed=${Math.floor(r() * 1e9)}`, fx: [`bandpass=f=${between(r, 600, 1100, 0)}:width_type=o:w=2`, `volume='if(gt(random(2),${between(r, 0.96, 0.98, 3)}),0.3+0.7*random(3),0.03)':eval=frame`] },
+      { src: `anoisesrc=color=brown:amplitude=${between(r, 0.4, 0.55)}:seed=${Math.floor(r() * 1e9)}`, fx: [`lowpass=f=${between(r, 260, 420, 0)}`, `tremolo=f=${between(r, 3, 6)}:d=${between(r, 0.2, 0.35)}`, drift(r, 0.35, 7, 23)] },
+    ],
+  },
+  wind: {
+    title: "Winter Wind", words: "wind gusting outside on a winter night", palette: [["070a10", "27313f"], ["060810", "2c3a4d"], ["080b12", "222c3a"]],
+    layers: (r) => {
+      const g1 = between(r, 13, 23), g2 = between(r, 29, 47);
+      return [
+        { src: `anoisesrc=color=pink:amplitude=${between(r, 0.4, 0.55)}:seed=${Math.floor(r() * 1e9)}`, fx: [`bandpass=f=${between(r, 350, 600, 0)}:width_type=o:w=2`, `volume='0.2+0.8*pow(sin(PI*t/${g1}),2)':eval=frame`] },
+        { src: `anoisesrc=color=white:amplitude=${between(r, 0.1, 0.16)}:seed=${Math.floor(r() * 1e9)}`, fx: [`bandpass=f=${between(r, 900, 1600, 0)}:width_type=o:w=1`, `volume='0.05+0.95*pow(sin(PI*t/${g2}+0.9),4)':eval=frame`] },
+        { src: `anoisesrc=color=brown:amplitude=${between(r, 0.3, 0.45)}:seed=${Math.floor(r() * 1e9)}`, fx: [`lowpass=f=${between(r, 160, 260, 0)}`, drift(r, 0.5, 11, 31)] },
+      ];
+    },
+  },
+  stream: {
+    title: "Mountain Stream", words: "a mountain stream running over stones", palette: [["03100c", "12453a"], ["04120f", "1a5246"], ["051410", "0f3d33"]],
+    layers: (r) => [
+      { src: `anoisesrc=color=white:amplitude=${between(r, 0.2, 0.3)}:seed=${Math.floor(r() * 1e9)}`, fx: [`highpass=f=${between(r, 1200, 2000, 0)}`, `lowpass=f=${between(r, 6500, 9000, 0)}`, `tremolo=f=${between(r, 11, 17)}:d=${between(r, 0.3, 0.5)}`, drift(r, 0.3, 5, 17)] },
+      { src: `anoisesrc=color=pink:amplitude=${between(r, 0.25, 0.38)}:seed=${Math.floor(r() * 1e9)}`, fx: [`bandpass=f=${between(r, 500, 900, 0)}:width_type=o:w=2`, `tremolo=f=${between(r, 6, 10)}:d=${between(r, 0.2, 0.4)}`, drift(r, 0.35, 9, 29)] },
+      { src: `anoisesrc=color=brown:amplitude=${between(r, 0.2, 0.3)}:seed=${Math.floor(r() * 1e9)}`, fx: [`lowpass=f=${between(r, 200, 340, 0)}`, drift(r, 0.4, 17, 41)] },
+    ],
+  },
+  train: {
+    title: "Night Train", words: "a night train rolling over the rails", palette: [["08080c", "2a2533"], ["07070b", "322a3d"], ["0a090e", "241f2e"]],
+    layers: (r) => {
+      const beat = between(r, 1.7, 2.3); // wheel beats a second
+      return [
+        { src: `anoisesrc=color=brown:amplitude=${between(r, 0.55, 0.7)}:seed=${Math.floor(r() * 1e9)}`, fx: [`lowpass=f=${between(r, 180, 300, 0)}`, drift(r, 0.25, 13, 37)] },
+        { src: `anoisesrc=color=pink:amplitude=${between(r, 0.3, 0.42)}:seed=${Math.floor(r() * 1e9)}`, fx: [`bandpass=f=${between(r, 700, 1100, 0)}:width_type=o:w=1`, `volume='0.08+0.92*pow(abs(sin(PI*t*${beat})),14)':eval=frame`] },
+        { src: `anoisesrc=color=pink:amplitude=${between(r, 0.2, 0.3)}:seed=${Math.floor(r() * 1e9)}`, fx: [`bandpass=f=${between(r, 1100, 1700, 0)}:width_type=o:w=1`, `volume='0.04+0.96*pow(abs(sin(PI*t*${beat}+0.55)),18)':eval=frame`] },
+        { src: `anoisesrc=color=pink:amplitude=${between(r, 0.08, 0.14)}:seed=${Math.floor(r() * 1e9)}`, fx: [`highpass=f=${between(r, 2000, 3200, 0)}`, drift(r, 0.5, 19, 53)] },
+      ];
+    },
+  },
 };
-export const THEME_ORDER = ["brown", "rain", "ocean", "space", "fan", "pink"];
+export const THEME_ORDER = ["brown", "thunder", "rain", "fire", "ocean", "wind", "space", "stream", "fan", "train", "pink"];
 const PURPOSES = ["Sleep", "Deep Focus", "Studying", "Relaxation", "Calm", "Sleep"];
 
-/** Days since 2026-01-01 (UTC), so the themes rotate and no theme repeats within six days */
+/** Days since 2026-01-01 (UTC), so the themes rotate and no theme repeats within eleven days */
 const dayIndex = (day) => Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000) - Math.floor(Date.parse("2026-01-01T00:00:00Z") / 86_400_000);
 
-/** The day's recipe: theme, layers (with that day's own numbers), look, words */
-export function recipe(day, hours = 10) {
+/** The day's recipe: theme, layers (with that day's own numbers), look, words (and the shop line when a link is given) */
+export function recipe(day, hours = 10, shopLink = "") {
+  // The merch shop's plain https link (repository variable SHOP_LINK); anything else adds no line
+  const shop = /^https:\/\/[a-z0-9.-]+\.[a-z]{2,}(?:\/[\w\-./?=&%]*)?$/i.test(shopLink.trim()) ? shopLink.trim() : "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error(`bad day ${day}`);
   const r = rng(seedOf(day));
   const n = dayIndex(day);
@@ -111,6 +166,7 @@ export function recipe(day, hours = 10) {
       "Every sound in this video was generated and mixed originally for this channel. It is not a stock recording or a short clip on repeat: the layers drift slowly on their own over the hours, and every day's video is a new mix.",
       "",
       "Turn the brightness down, set the volume low, and let it run.",
+      ...(shop ? ["", `Shirts, hoodies and mugs from this channel: ${shop}`] : []),
     ].join("\n"),
     tags: [theme.title.toLowerCase(), `${theme.title.toLowerCase()} ${hours} hours`, `${purpose.toLowerCase()} sounds`, "ambient sound", "white noise", "sleep sounds", "focus sounds", "study sounds", "relaxing sounds", `${h.toLowerCase()}`],
   };
