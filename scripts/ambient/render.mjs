@@ -19,7 +19,7 @@ const FONT = ["/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf", "/usr/share/fo
 const SANS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf"].find(existsSync) || FONT;
 if (!FONT) throw new Error("no serif font found (install fonts-dejavu-core)");
 
-const rec = recipe(day, hours);
+const rec = recipe(day, hours, process.env.SHOP_LINK || "");
 // drawtext needs ':' and '\'' escaped inside its text
 const esc = (s) => s.replace(/\\/g, "\\\\").replace(/:/g, "\\:").replace(/'/g, "\u2019").replace(/%/g, "\\%");
 
