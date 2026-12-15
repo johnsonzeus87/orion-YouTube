@@ -21,6 +21,10 @@ on:
         description: Only post that day's saved video to YouTube (no new render). "yes" = post only
         required: false
         default: ""
+      repost:
+        description: Post again even though the release has a YouTube link (YouTube took that one down). "yes" = post again
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -87,10 +91,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DAY: ${{ steps.day.outputs.day }}
+          REPOST: ${{ github.event.inputs.repost }}
         run: |
           dir=/tmp/ambient/$DAY
           tag=ambient-$DAY
-          if [ -s "$dir/posted.txt" ]; then
+          if [ -s "$dir/posted.txt" ] && [ "$REPOST" != "yes" ]; then
             link=$(sed 's/^YouTube: //' "$dir/posted.txt")
             echo "Already on YouTube: $link"
           else
