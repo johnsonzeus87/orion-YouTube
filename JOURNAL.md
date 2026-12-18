@@ -4,6 +4,13 @@ Every change here gets an entry, newest first: what changed, how it was built, w
 redo it, and the main files. Orion reads this before he changes anything here.
 
 <!-- newest first: add your entry right under this line -->
+## 2026-12-18 · A test that every video's title and description fit YouTube's limits
+- **What:** a new test checks that each day's title is at most 100 characters, the description at most 5000, and neither has "<" or ">" (YouTube refuses those). Every current theme already fits, so no wording changed.
+- **How:** tests/youtube-limits.test.mjs (node:test) runs recipe() for Dec 1 to Dec 11 2026 (eleven days, so all eleven themes in THEME_ORDER come up), each with 10 hours and 1 hour, with and without the shop link "https://shop.example.com/orion", and checks the four limits on every one. The longest title today is "Box Fan White Noise for Deep Focus | 10 Hours" (45 characters); the description is about 400.
+- **Why:** Zeus, Dec 18 2026, asked for a small test build to check that Orion can build here himself: "test that every video's title and description fit YouTube's limits".
+- **Fix:** if this test fails after a new theme or new wording, shorten that theme's `title` or `words` in scripts/ambient/recipe.mjs THEMES (or the description lines in recipe()), keeping the meaning; the failure names the theme and the length.
+- **Files:** tests/youtube-limits.test.mjs, JOURNAL.md
+
 ## 2026-12-18 · Orion builds here himself, plus this journal and the first tests
 - **What:** Orion can now change this code when Zeus asks (build requests titled "YOUTUBE: ..."), like SalesFX and ELYSIUM. AGENTS.md says the rules, this journal holds the history, and tests/recipe.test.mjs checks the daily recipe.
 - **How:** summit-ops `.github/workflows/orion.yml` (label orion-youtube; job build-elysium with ORION_APP=youtube; publish opens the pull request here; ship-elysium / undo-elysium merge or revert it), `scripts/orion-build/guard.mjs` YOUTUBE_PROTECTED, `scripts/orion-build/app-checks.sh youtube`. tests/recipe.test.mjs (node:test): the same day gives the same recipe, eleven days are eleven sounds, the shop line only for a plain https link, bad days refused, every theme makes an audio graph.
